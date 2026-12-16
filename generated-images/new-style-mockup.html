@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>坦克大战 · 新画风 1:1 游戏内拼图样张</title>
+<style>
+  html,body{margin:0;background:#07090d;color:#dbe6f3;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+  .wrap{max-width:1360px;margin:0 auto;padding:20px 22px 40px}
+  h1{font-size:20px;margin:0 0 4px;font-weight:600;letter-spacing:.5px}
+  .sub{font-size:12px;color:#8b9bb0;margin-bottom:18px;line-height:1.6}
+  .row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+  .card{background:#0c1118;border:1px solid #1c2737;border-radius:8px;padding:12px}
+  .card h2{font-size:13px;font-weight:600;color:#ffd24a;margin:0 0 8px;letter-spacing:.5px}
+  .card .note{font-size:11px;color:#7f90a6;margin-top:8px;line-height:1.55}
+  canvas{display:block;background:#0b0e13;border:1px solid #223047}
+  .zoom canvas{border-color:#2c3d57}
+  .grp{display:flex;gap:16px;align-items:flex-end}
+  .grp .sm canvas{width:374px;height:374px}
+  .grp .sm{ }
+  .small-label{font-size:11px;color:#7f90a6;margin-top:6px;text-align:center}
+  .toolbar{display:flex;gap:10px;align-items:center;margin:0 0 16px;flex-wrap:wrap}
+  .toolbar button{background:#141c28;color:#cfe0f3;border:1px solid #2a3a52;border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+  .toolbar button.on{background:#2b2a1c;color:#ffd24a;border-color:#ffd24a}
+  .toolbar .hint{font-size:11px;color:#7f90a6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>坦克大战 · 新画风 1:1 游戏内拼图样张</h1>
+  <div class="sub">
+    用新画风素材按<strong>原版真实关卡网格（第 7 关：砖墙 / 钢块 / 水面 / 草丛 / 基地）</strong>、真实像素尺寸拼出来的游戏内截图模拟：
+    画布逻辑仍是 208×208，一格 16 逻辑像素（1:1 下 32px）。AI 画风原图里的坦克是宽长方形（约 1.6~1.8:1，炮管朝前），
+    这里默认<strong>适中压方</strong>（非等比纵向拉伸，宽 15~15.5 × 高 11.5~12.0 逻辑像素，宽高比约 1.3:1，比原版方一些但不到满格方形），
+    Boss 警示光环半径 12.6 逻辑像素（同原版，会略溢出 1 格）。画布上淡蓝细线就是地图格边界。顶部按钮可在「适中压方 / 压到近 1:1 / 等比原比例」间切换对照。
+  </div>
+  <div class="toolbar">
+    <button type="button" data-shape="mid" class="on">适中压方（比原版方一些 · 默认）</button>
+    <button type="button" data-shape="square">压到近 1:1（满格，偏方）</button>
+    <button type="button" data-shape="orig">等比原比例（对照）</button>
+    <span class="hint" id="shapeHint"></span>
+  </div>
+  <div class="row">
+    <div class="card">
+      <h2>① 原生 1:1（416×416，等于原版画布 CSS 尺寸）</h2>
+      <canvas id="c416" width="416" height="416"></canvas>
+      <div class="note">原版游戏画布 416×416 CSS 像素 · 每辆坦克在 1 格（32px 格内宽约 30px）· 砖块/地面小贴片 8px</div>
+    </div>
+    <div class="card">
+      <h2>② 放大 2×（看细节，屏幕像素 832）</h2>
+      <canvas id="c832" width="832" height="832" style="width:624px;height:624px"></canvas>
+      <div class="note">仅放大观察细节；真实游戏里没有这么大</div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:20px">
+    <div class="card">
+      <h2>③ 手机竖屏实际大小（画布 374×374 CSS）</h2>
+      <canvas id="c374" width="374" height="374"></canvas>
+      <div class="note">iPhone 390 宽竖屏：HUD 以下按 fit() 计算出的实际画布尺寸</div>
+    </div>
+    <div class="card">
+      <h2>④ 对照：原版像素风 · 同一关卡同一布局</h2>
+      <img src="original-stage7.png" style="width:374px;display:block;border:1px solid #223047;border-radius:4px" alt="原版第 7 关截图">
+      <div class="note">原版第 7 关（真实游戏截图，画布 620px 显示后缩到此宽度）</div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:20px">
+    <div class="card">
+      <h2>⑤ 坦克比例对比：等比原比例 vs 适中压方（默认） vs 压到近 1:1（放大示意，虚线框 = 1 格）</h2>
+      <canvas id="cRatio" width="760" height="640" style="width:760px;height:640px"></canvas>
+      <div class="note">左：贴图原样等比缩放（长方形，高度只占半格）；中：适中压方（高 11.5~12.0 逻辑像素，约 1.3:1）；右：压到近 1:1（高 14.2~14.8，正好填满 1 格）。适中档炮管略短、车体更挺拔，但还保留一些原图的修长感。</div>
+    </div>
+  </div>
+</div>
+<script>
+const MAP = [
+  '....B...B....',
+  '.GG.B.S.B.GG.',
+  '.GG.B...B.GG.',
+  '.BBBBB.BBBBB.',
+  '.....B.B.....',
+  'WWWW.B.B.WWWW',
+  '.....B.B.....',
+  '.BBBBB.BBBBB.',
+  '.GG.B...B.GG.',
+  '.GG.B.S.B.GG.',
+  '....B...B....',
+  '.............',
+  '......E......'
+];
+const BASE_WALL_BIG = [[5, 11], [6, 11], [7, 11], [5, 12], [7, 12]];
+
+// 坦克定义（供场景拼图与比例对比图共用）
+const TANK_DEFS = [
+  { k: 't_boss',   w: 15.5, h: 9.3, hm: 12.0, hs: 14.8, ring: true,  glow: true, label: 'Boss·紫金' },
+  { k: 't_olive',  w: 15,   h: 8.1, hm: 11.5, hs: 14.2, label: '敌·橄榄绿' },
+  { k: 't_silver', w: 15,   h: 8.3, hm: 11.6, hs: 14.2, label: '敌·银灰' },
+  { k: 't_red',    w: 15,   h: 8.5, hm: 11.6, hs: 14.2, label: '重型·红棕' },
+  { k: 't_teal',   w: 15,   h: 8.6, hm: 11.7, hs: 14.2, label: '装甲·青绿' },
+  { k: 't_olive',  w: 15,   h: 8.1, hm: 11.5, hs: 14.2, label: '敌·橄榄绿' },
+  { k: 't_player', w: 15,   h: 8.1, hm: 11.5, hs: 14.2, player: true, label: '玩家·金' }
+];
+
+// 素材裁剪（原图 1536×1536 坐标）
+const CROP = {
+  ground:{img:'scene', x:840, y:16, w:200, h:180},
+  brick: {img:'scene', x:104, y:612, w:128, h:120},
+  steel: {img:'scene', x:296, y:232, w:120, h:120},
+  water: {img:'scene', x:112, y:992, w:136, h:136},
+  ice:   {img:'scene', x:424, y:1072, w:136, h:136},
+  grass: {img:'scene', x:1200, y:1000, w:160, h:160},
+  eagle: {img:'scene', x:696, y:0, w:112, h:120},
+  t_player:{img:'lineup', x:56, y:72, w:686, h:372},
+  t_olive: {img:'lineup', x:800, y:72, w:690, h:372},
+  t_red:   {img:'lineup', x:48, y:572, w:690, h:390},
+  t_silver:{img:'lineup', x:780, y:566, w:720, h:396},
+  t_teal:  {img:'lineup', x:44, y:1016, w:684, h:392},
+  t_boss:  {img:'lineup', x:764, y:1004, w:756, h:452}
+};
+
+const scene = new Image(), lineup = new Image();
+let ready = 0;
+scene.onload = lineup.onload = () => { if (++ready === 2) renderAll(); };
+scene.src = '新画风战场样张.png';
+lineup.src = '新画风坦克阵容.png';
+
+function cropToCanvas(c, pad) {
+  const img = c.img === 'scene' ? scene : lineup;
+  const cv = document.createElement('canvas');
+  cv.width = c.w; cv.height = c.h;
+  cv.getContext('2d').drawImage(img, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+  return cv;
+}
+
+// 带羽化边缘的坦克贴图：把裁剪块四周做柔和 alpha，避免矩形背景在拼接时露边
+function tankSprite(c) {
+  const src = cropToCanvas(c);
+  const w = src.width, h = src.height;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  const m = 0.07;
+  const grd = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.30, w / 2, h / 2, Math.max(w, h) * 0.52);
+  grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(0.72, 'rgba(0,0,0,1)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  return cv;
+}
+
+const sprites = {}, tiles = {};
+function prepare() {
+  for (const k in CROP) {
+    if (k.startsWith('t_')) sprites[k] = tankSprite(CROP[k]);
+    else tiles[k] = cropToCanvas(CROP[k]);
+  }
+  // 地面/砖/钢/水/草/冰 预缩放成 16px 平铺贴图（在 2x 画布上再放大即可）
+  tiles._small = {};
+  for (const k of ['ground', 'brick', 'steel', 'water', 'ice', 'grass']) {
+    const src = tiles[k], cv = document.createElement('canvas'); cv.width = cv.height = 16;
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(src, 0, 0, src.width, src.height, 0, 0, 16, 16);
+    tiles._small[k] = cv;
+  }
+}
+
+function render(size, shape) {
+  shape = shape || 'square';
+  const squareMode = shape !== 'orig'; // kept for compat
+  const cv = document.getElementById('c' + size);
+  const g = cv.getContext('2d');
+  const S = size / 208;               // 逻辑像素 → 目标像素
+  const px = v => v * S;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.clearRect(0, 0, size, size);
+
+  // 地面：16px(逻辑8) 平铺；1:1 下贴图 16 屏幕像素
+  const gt = tiles._small.ground;
+  const tilePx = 8 * S;
+  for (let y = 0; y < 208; y += 8) for (let x = 0; x < 208; x += 8) {
+    g.drawImage(gt, px(x), px(y), tilePx + 0.5, tilePx + 0.5);
+  }
+  // 暗角，模拟场景光感
+  const vg = g.createRadialGradient(size * 0.5, size * 0.46, size * 0.25, size * 0.5, size * 0.5, size * 0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)');
+  g.fillStyle = vg; g.fillRect(0, 0, size, size);
+
+  // 地形：按原版规则，地图字符 1 格 = 2×2 个 8px tile
+  function blitTile(name, tc, tr) {
+    g.drawImage(tiles._small[name], px(tc * 8), px(tr * 8), tilePx + 0.5, tilePx + 0.5);
+  }
+  const grid = Array.from({ length: 26 }, () => new Array(26).fill('.'));
+  const setBig = (bc, br, ch) => {
+    for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) {
+      if (bc * 2 + dc < 26 && br * 2 + dr < 26) grid[br * 2 + dr][bc * 2 + dc] = ch;
+    }
+  };
+  for (let r = 0; r < 13; r++) for (let c = 0; c < 13; c++) {
+    const ch = MAP[r][c];
+    if (ch === 'B' || ch === 'S' || ch === 'W' || ch === 'G') setBig(c, r, ch);
+  }
+  for (const [bc, br] of BASE_WALL_BIG) setBig(bc, br, 'B');
+  setBig(6, 12, 'E');
+
+  for (let r = 0; r < 26; r++) for (let c = 0; c < 26; c++) {
+    const ch = grid[r][c];
+    if (ch === 'B') blitTile('brick', c, r);
+    else if (ch === 'S') blitTile('steel', c, r);
+    else if (ch === 'W') blitTile('water', c, r);
+  }
+
+  // 基地鹰徽（占 2×2 格 = 16 逻辑像素 → 32px @1:1）
+  const eagle = tiles.eagle;
+  g.drawImage(eagle, px(96), px(192), px(16), px(16));
+
+  // 地图格细线（每 16 逻辑像素 = 1 格；1:1 下 32px），用来核对每辆坦克都在 1 格以内
+  g.save();
+  g.strokeStyle = size >= 800 ? 'rgba(150,190,240,0.14)' : 'rgba(150,190,240,0.07)';
+  g.lineWidth = 1;
+  for (let i = 1; i < 13; i++) {
+    const p = Math.round(px(i * 16)) + 0.5;
+    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, size); g.moveTo(0, p); g.lineTo(size, p); g.stroke();
+  }
+  g.restore();
+
+  // 坦克列表（逻辑坐标同游戏：x/y 为 16×16 格的左上角，坦克画在格内居中）
+  // 宽度（含贴图边距）不超过 1 格 = 16 逻辑像素（1:1 下 32px）
+  // h  = 等比原比例高度（贴图原图是宽长方形，约 1.6~1.8:1，炮管朝前）
+  // hs = 「压方」高度：非等比纵向拉伸，把坦克压成接近 1:1 的正方形，贴合 16×16 格（同 FC 原版）
+  const POS = [
+    [96, 64], [48, 64], [160, 64], [16, 96], [160, 96], [176, 160], [64, 192]
+  ];
+  const tanks = TANK_DEFS.map((d, i) => Object.assign({}, d, { x: POS[i][0], y: POS[i][1] }));
+
+  function drawTank(t) {
+    const sp = sprites[t.k];
+    const th = shapeMode === 'square' ? t.hs : shapeMode === 'mid' ? t.hm : t.h;
+    const dw = px(t.w), dh = px(th);
+    const x = px(t.x + 8) - dw / 2, y = px(t.y + 8) - dh / 2;
+    if (t.ring) {
+      // Boss 警示光环（模仿游戏内红金旋转环：半径 12.6 逻辑像素，比 16 格略大一圈）
+      const cx = px(t.x + 8), cy = px(t.y + 8);
+      const R = px(12.6), RG = px(16.5);
+      const rg = g.createRadialGradient(cx, cy, R * 0.42, cx, cy, RG);
+      rg.addColorStop(0, 'rgba(255,120,40,0)'); rg.addColorStop(0.62, 'rgba(255,110,30,0.20)');
+      rg.addColorStop(0.76, 'rgba(255,170,50,0.80)'); rg.addColorStop(1, 'rgba(255,90,20,0)');
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, RG, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,226,150,0.95)'; g.lineWidth = Math.max(1, px(0.8));
+      for (let i = 0; i < 4; i++) {
+        const a0 = i * Math.PI / 2 + 0.35;
+        g.beginPath(); g.arc(cx, cy, R, a0, a0 + 1.05); g.stroke();
+      }
+      g.restore();
+    }
+    // 影子
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.beginPath(); g.ellipse(px(t.x + 8), px(t.y + 8 + th * 0.42), px(t.w * 0.43), px(shapeMode === 'square' ? 2.4 : shapeMode === 'mid' ? 2.2 : 2.0), 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.drawImage(sp, x, y, dw, dh);
+    if (t.player) {
+      // 玩家脚下淡光
+      const cx = px(t.x + 8), cy = px(t.y + 8);
+      const pg = g.createRadialGradient(cx, cy, 0, cx, cy, px(13));
+      pg.addColorStop(0, 'rgba(255,215,120,0.14)'); pg.addColorStop(1, 'rgba(255,215,120,0)');
+      g.fillStyle = pg; g.beginPath(); g.arc(cx, cy, px(13), 0, Math.PI * 2); g.fill();
+    }
+  }
+  // 草丛盖在坦克上（半透明，保留轮廓，与游戏一致）
+  const grassCells = [];
+  for (let r = 0; r < 26; r++) for (let c = 0; c < 26; c++) if (grid[r][c] === 'G') grassCells.push([c, r]);
+  const drawGrass = (alpha) => {
+    g.save(); g.globalAlpha = alpha;
+    for (const [c, r] of grassCells) blitTile('grass', c, r);
+    g.restore();
+  };
+
+  for (const t of tanks) if (!t.over) drawTank(t);
+
+  // 子弹：玩家一发（金色曳光），敌方两发（橙红）
+  function bullet(x, y, dir, color, len) {
+    g.save();
+    g.translate(px(x), px(y));
+    g.rotate(dir * Math.PI / 2);
+    g.fillStyle = color;
+    g.shadowColor = color; g.shadowBlur = px(3);
+    g.fillRect(-px(0.9), -px(len / 2), px(1.8), px(len));
+    g.restore();
+  }
+  bullet(72, 176, 0, '#ffe27a', 5);   // 玩家正在打上方砖墙
+  bullet(88, 124, 2, '#ff8a4a', 4.5);  // 敌方炮弹沿中路飞来
+  bullet(88, 150, 2, '#ff8a4a', 4.5);
+
+  // 草丛半透明覆盖（压一点）
+  drawGrass(0.88);
+
+  // 击中砖墙的爆炸火光（程序化火花，贴近插画风）
+  function burst(cx, cy, r) {
+    cx = px(cx); cy = px(cy); r = px(r);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const bg = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    bg.addColorStop(0, 'rgba(255,245,200,0.95)');
+    bg.addColorStop(0.25, 'rgba(255,190,90,0.85)');
+    bg.addColorStop(0.6, 'rgba(255,110,40,0.45)');
+    bg.addColorStop(1, 'rgba(255,80,20,0)');
+    g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,220,150,0.9)'; g.lineWidth = Math.max(1, px(0.6));
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.4, r0 = r * 0.35, r1 = r * (0.7 + (i % 3) * 0.14);
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
+    }
+    g.restore();
+  }
+  burst(72, 160, 7.5);
+  burst(88, 92, 4.2);
+
+  // 内边框（同游戏画布）
+  g.strokeStyle = 'rgba(120,160,210,0.16)'; g.lineWidth = Math.max(1, px(0.5));
+  g.strokeRect(px(0.5), px(0.5), size - px(1), size - px(1));
+}
+
+// 比例对比图：左列等比原比例，中列适中压方（默认），右列压到近 1:1（放大示意）
+function renderRatio() {
+  const cv = document.getElementById('cRatio');
+  if (!cv) return;
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.textBaseline = 'middle';
+  g.font = 'bold 12px "Microsoft YaHei","PingFang SC",sans-serif';
+  g.fillStyle = '#8b9bb0'; g.fillText('坦克 / 兵种', 16, 18);
+  g.fillStyle = '#9fd0ff'; g.fillText('等比原比例', 140, 18);
+  g.fillStyle = '#7fe0a8'; g.fillText('适中压方（默认）', 320, 18);
+  g.fillStyle = '#ffd24a'; g.fillText('压到近 1:1', 500, 18);
+  const CELL = 84; // 放大后的 1 格边长
+  const COLX = [140, 320, 500];
+  const seen = {};
+  let y = 30;
+  for (const d of TANK_DEFS) {
+    if (seen[d.k]) continue; seen[d.k] = true;
+    const cy = y + CELL / 2;
+    g.font = '12px "Microsoft YaHei","PingFang SC",sans-serif';
+    g.fillStyle = '#cfe0f3'; g.fillText(d.label, 16, cy);
+    for (const x0 of COLX) {
+      g.strokeStyle = 'rgba(120,160,210,0.22)'; g.setLineDash([4, 3]); g.lineWidth = 1;
+      g.strokeRect(x0 + 0.5, cy - CELL / 2 + 0.5, CELL, CELL); g.setLineDash([]);
+    }
+    const sp = sprites[d.k];
+    const hs = [d.h, d.hm, d.hs];
+    for (let i = 0; i < 3; i++) {
+      const w = CELL * (d.w / 16), h = w * (hs[i] / d.w);
+      g.drawImage(sp, COLX[i] + (CELL - w) / 2, cy - h / 2, w, h);
+    }
+    y += CELL + 14;
+  }
+}
+
+let shapeMode = 'mid';
+function renderAll() {
+  if (!Object.keys(tiles).length) prepare();
+  for (const s of [416, 832, 374]) render(s, shapeMode);
+  renderRatio();
+  for (const b of document.querySelectorAll('.toolbar button')) b.classList.toggle('on', b.dataset.shape === shapeMode);
+  const hint = document.getElementById('shapeHint');
+  if (hint) hint.textContent = shapeMode === 'square'
+    ? '当前：压到近 1:1 —— 宽 15~15.5 × 高 14.2~14.8 逻辑像素（1:1 下约 30×28px），正好填满 16×16 格，同 FC 原版比例'
+    : shapeMode === 'mid'
+    ? '当前：适中压方 —— 宽 15~15.5 × 高 11.5~12.0 逻辑像素（1:1 下约 30×23px），比原版方一些、约占 1 格的 7 成高'
+    : '当前：等比原比例 —— 宽 15~15.5 × 高 8.1~9.3 逻辑像素（1:1 下约 30×16px），车高只占半格';
+}
+for (const b of document.querySelectorAll('.toolbar button')) {
+  b.addEventListener('click', () => { shapeMode = b.dataset.shape; renderAll(); });
+}
+</script>
+</body>
+</html>

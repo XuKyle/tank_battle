@@ -1,0 +1,207 @@
+<!-- ══════════ PWA：安装引导条（仅发布版注入；只在标题/暂停/结算等覆盖层出现，不挡战斗） ══════════ -->
+<style>
+  .install-bar {
+    position: fixed; z-index: 55; left: 50%; transform: translateX(-50%);
+    top: calc(env(safe-area-inset-top, 0px) + 48px);
+    display: none; align-items: center; gap: 8px;
+    max-width: calc(100vw - 16px); padding: 6px 8px;
+    background: rgba(13, 20, 30, .97); color: #dbe6f3;
+    border: 1px solid #3a4a63; border-radius: 8px;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06);
+    font-size: 11px; line-height: 1.35; letter-spacing: .3px;
+  }
+  .install-bar.show { display: flex; }
+  .install-bar .ib-ico {
+    width: 32px; height: 32px; flex: 0 0 32px; border-radius: 6px;
+    image-rendering: pixelated; box-shadow: 0 0 0 1px #2a3a52;
+  }
+  .install-bar .ib-tx { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
+  .install-bar .ib-tx strong {
+    font-size: 12px; color: #ffd24a; letter-spacing: 1px; white-space: nowrap;
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+  .install-bar .ib-tx span { color: #9fb3c8; font-size: 10.5px; }
+  .install-bar .ib-go {
+    flex: 0 0 auto; padding: 7px 10px; white-space: nowrap;
+    background: #ffd24a; color: #1a1200; border: 1px solid #ffe58a; border-radius: 5px;
+    font-weight: 800; font-size: 12px; letter-spacing: 1px;
+  }
+  .install-bar .ib-go:active { filter: brightness(1.12); }
+  .install-bar .ib-close {
+    flex: 0 0 26px; width: 26px; height: 26px; padding: 0; line-height: 1;
+    border-radius: 4px; background: #1a2332; color: #9fb3c8; border: 1px solid #2a3a52; font-size: 12px;
+  }
+  .install-bar .ib-close:active { background: #26334a; }
+  /* 纯 CSS 保险：已安装形态下绝不出现安装条 */
+  @media all and (display-mode: standalone) { .install-bar { display: none !important; } }
+  @media all and (display-mode: minimal-ui) { .install-bar { display: none !important; } }
+  @media all and (display-mode: fullscreen) { .install-bar { display: none !important; } }
+</style>
+<div id="installBar" class="install-bar" role="region" aria-label="安装到桌面">
+  <img class="ib-ico" src="icon-192.png" width="32" height="32" alt="">
+  <div class="ib-tx"><strong>安 装 到 桌 面</strong><span id="installTip">全屏无地址栏 · 离线也能玩</span></div>
+  <button id="installGo" class="ib-go" type="button" hidden>一键安装</button>
+  <button id="installClose" class="ib-close" type="button" aria-label="关闭安装提示">✕</button>
+</div>
+<script>
+/* ============================================================
+ *  PWA 安装引导（仅发布版注入）
+ *  - 识别手机只用 UA，绝不用窗口宽度 / 触屏点数
+ *  - 接住 beforeinstallprompt：Android / 桌面 Chromium 可一键弹系统安装框
+ *  - iOS / 微信内置浏览器 只能文案引导；已安装 / 关掉过 / 战斗进行中 都不出现
+ * ============================================================ */
+(function () {
+  'use strict';
+  var bar = document.getElementById('installBar');
+  if (!bar) return;
+  var tipEl = document.getElementById('installTip');
+  var goBtn = document.getElementById('installGo');
+  var overlay = document.getElementById('overlay');
+  var KEY = 'tank_install_dismissed';
+
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/i.test(ua);
+  var isPhone = /Android|iPhone|iPod|Mobile|Tablet|iPad|Windows Phone|webOS|BlackBerry/i.test(ua) || isIOS;
+  var isInApp = /MicroMessenger|QQ\/|Weibo/i.test(ua);
+  var TIPS = {
+    inapp: '右上角 ··· 选「在浏览器打开」再安装',
+    ios: '底部分享 ⬆ 选「添加到主屏幕」',
+    menu: '浏览器菜单选「安装应用 / 添加到主屏幕」',
+    prompt: '全屏无地址栏 · 离线也能玩',
+    desktop: '桌面应用 · 独立窗口运行'
+  };
+
+  var deferred = null;
+  var promptWaitDone = false;
+
+  function isStandalone() {
+    try {
+      if (navigator.standalone === true) return true;
+      if (document.referrer && document.referrer.indexOf('android-app://') === 0) return true;
+      if (window.matchMedia) {
+        if (window.matchMedia('(display-mode: standalone)').matches) return true;
+        if (window.matchMedia('(display-mode: minimal-ui)').matches) return true;
+        if (window.matchMedia('(display-mode: fullscreen)').matches) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  function isDismissed() {
+    try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; }
+  }
+  function computeMode() {
+    if (isStandalone() || isDismissed()) return '';
+    if (isInApp) return isPhone ? 'inapp' : '';
+    if (deferred) return isPhone ? 'prompt' : 'desktop';
+    if (isIOS) return 'ios';
+    if (isAndroid && promptWaitDone) return 'menu';
+    return '';
+  }
+  function sync() {
+    var mode = computeMode();
+    var overlayShown = !!(overlay && overlay.classList.contains('show'));
+    var show = !!mode && overlayShown;   // 战斗中不出现，只在标题 / 暂停 / 过关 / 结算时露头
+    bar.classList.toggle('show', show);
+    if (show) {
+      bar.style.display = '';
+      tipEl.textContent = TIPS[mode] || '';
+      if (mode === 'prompt' || mode === 'desktop') goBtn.hidden = false;
+      else goBtn.hidden = true;
+    } else {
+      bar.style.display = 'none';
+    }
+  }
+  function dismiss(permanent) {
+    bar.classList.remove('show');
+    bar.style.display = 'none';
+    if (permanent) { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
+  }
+
+  /* ★ 尽早挂监听：事件可能在文档加载期就派发 */
+  window.addEventListener('beforeinstallprompt', function (ev) {
+    ev.preventDefault();          // 拦下来放进自家引导条
+    deferred = ev;
+    sync();
+  });
+  window.addEventListener('appinstalled', function () {
+    deferred = null;
+    dismiss(true);
+  });
+
+  goBtn.addEventListener('click', function () {
+    if (!deferred) return;
+    var p = deferred;
+    deferred = null;              // ★ 先置空再 prompt()，复用同一对象会抛 InvalidStateError
+    try { p.prompt(); } catch (e) {}
+    try {
+      if (p.userChoice && p.userChoice.then) {
+        p.userChoice.then(function (r) {
+          if (r && r.outcome === 'accepted') dismiss(true);
+          else sync();            // 点了取消 → 退回文案引导
+        }).catch(function () { sync(); });
+      }
+    } catch (e) {}
+  });
+
+  /* 关闭按钮：document 捕获阶段委托，主初始化出错也能关掉 */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    while (t && t !== document) {
+      if (t.id === 'installClose') { dismiss(true); return; }
+      t = t.parentNode;
+    }
+  }, true);
+
+  if (overlay && window.MutationObserver) {
+    new MutationObserver(sync).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  }
+  setTimeout(function () { promptWaitDone = true; sync(); }, 1600);
+
+  window.__pwa = function () {
+    var mode = computeMode();
+    return {
+      ua: ua.slice(0, 80), isPhone: isPhone, isIOS: isIOS, isAndroid: isAndroid, isInApp: isInApp,
+      standalone: isStandalone(), dismissed: isDismissed(), hasPrompt: !!deferred,
+      mode: mode, shown: bar.classList.contains('show'),
+      display: bar.style.display || (bar.classList.contains('show') ? 'flex' : 'none'),
+      tip: tipEl.textContent, hasGo: !goBtn.hidden, overlayShown: !!(overlay && overlay.classList.contains('show'))
+    };
+  };
+  sync();
+})();
+</script>
+<script>
+/* ============================================================
+ *  Service Worker 注册 + 自动升级（旧版 SW 被接管时自动刷新一次）
+ * ============================================================ */
+(function () {
+  'use strict';
+  if (!/^https?:$/.test(location.protocol)) return;
+  if (!('serviceWorker' in navigator)) return;
+  var hadCtrl = !!navigator.serviceWorker.controller;   // 首次安装不刷新，避免刚打开就跳一下
+  try {
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadCtrl) return;
+      try {
+        if (sessionStorage.getItem('sw-reloaded') === '1') return;
+        sessionStorage.setItem('sw-reloaded', '1');
+      } catch (e) {}
+      location.reload();
+    });
+  } catch (e) {}
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      reg.update().catch(function () {});               // PWA 从桌面启动常不自动查更新，主动查一次
+      reg.addEventListener('updatefound', function () {
+        var sw = reg.installing; if (!sw) return;
+        sw.addEventListener('statechange', function () {
+          if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+            try { sw.postMessage('skipWaiting'); } catch (e) {}
+          }
+        });
+      });
+    }).catch(function () {});
+  });
+})();
+</script>
