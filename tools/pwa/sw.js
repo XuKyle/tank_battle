@@ -1,5 +1,5 @@
 /* 坦克大战 PWA Service Worker —— network-first（内容会更新，避免改了没变化） */
-const VERSION = 'v18';
+const VERSION = 'v19';
 const CACHE = 'tank-battle-' + VERSION;
 const ASSETS = [
   './index.html',

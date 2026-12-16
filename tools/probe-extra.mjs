@@ -1057,7 +1057,7 @@ await send('Page.navigate', { url: URL_APP });
 await waitFor('document.readyState === "complete" && !!window.__tank', 10000);
 await sleep(450);
 let d8_st0 = await snap();
-check('初始本地进度为空（标题页、无通关记录）', d8_st0.state === 'title' && d8_st0.progress && d8_st0.progress.cleared.length === 0 && d8_st0.progress.highest === 0, JSON.stringify(d8_st0.progress));
+check('初始本地进度为空（标题页、无通关记录、最远只到第 1 关）', d8_st0.state === 'title' && d8_st0.progress && d8_st0.progress.cleared.length === 0 && d8_st0.progress.highest === 0 && d8_st0.progress.reached === 1, JSON.stringify(d8_st0.progress));
 const d8_wm = JSON.parse(await evalx(`JSON.stringify([1,2,5,7,8,13,16,21,23,29,30].map(function(n){ return [n, window.__tank.hasWater(n)]; }))`));
 check('有水关卡 = 第 5/7/13/16/21/23/29 关（其余不含水）', JSON.stringify(d8_wm.filter(function (x) { return x[1]; }).map(function (x) { return x[0]; })) === JSON.stringify([5,7,13,16,21,23,29]), JSON.stringify(d8_wm));
 
@@ -1076,30 +1076,55 @@ await waitFor('window.__tank.snap().state === "clear"', 5000, '第 1 关清场�
 const d8_saved1 = JSON.parse(String(await evalx("localStorage.getItem('tank_progress')") || 'null'));
 check('通关第 1 关自动写入 localStorage（tank_progress.cleared=[1]）', !!d8_saved1 && Array.isArray(d8_saved1.cleared) && d8_saved1.cleared.indexOf(1) >= 0, JSON.stringify(d8_saved1));
 await waitFor('window.__tank.snap().stage === 2 && window.__tank.snap().state === "playing"', 12000, '自动进入第 2 关');
+const d8_pr2 = (await snap()).progress;
+check('进入第 2 关即记为「到过」（progress.reached=2，无需先通关）', d8_pr2.reached === 2, JSON.stringify(d8_pr2));
 await evalx('window.__tank.killAll()');
 await waitFor('window.__tank.snap().stage === 3 && window.__tank.snap().state === "playing"', 12000, '自动进入第 3 关');
-check('连续通关第 2 关后存档累计 [1,2]', JSON.stringify((await snap()).progress.cleared) === '[1,2]', JSON.stringify((await snap()).progress));
+const d8_pr3 = (await snap()).progress;
+check('连续通关第 2 关后记录累计：已通关 [1,2]、到过第 3 关（reached=3）', JSON.stringify(d8_pr3.cleared) === '[1,2]' && d8_pr3.reached === 3, JSON.stringify(d8_pr3));
 
 // 4) 重新打开：进度还在，选关解锁第 2 关，点它直接从第 2 关开始
 await send('Page.navigate', { url: URL_APP });
 await waitFor('document.readyState === "complete" && !!window.__tank', 10000);
 await sleep(450);
 const d8_pr1 = await snap();
-check('重新打开页面后本地进度恢复（已通关 [1,2]）', JSON.stringify(d8_pr1.progress.cleared) === '[1,2]', JSON.stringify(d8_pr1.progress));
+check('重新打开页面后本地进度恢复（已通关 [1,2] · 到过第 3 关）', JSON.stringify(d8_pr1.progress.cleared) === '[1,2]' && d8_pr1.progress.reached === 3, JSON.stringify(d8_pr1.progress));
 const d8_progLine = String(await evalx("document.getElementById('progLine') ? document.getElementById('progLine').textContent : ''"));
-check('标题页显示本地进度（已通关 2 关 · 最高第 2 关）', d8_progLine.includes('已通关') && d8_progLine.includes('2') && d8_progLine.includes('最高第 2 关'), d8_progLine);
+check('标题页显示本地进度（已通关 2 关 · 最远到过第 3 关）', d8_progLine.includes('已通关') && d8_progLine.includes('2') && d8_progLine.includes('最远到过第 3 关'), d8_progLine);
 await clickSelector('#overlay [data-act="stages"]');
 await sleep(200);
-const d8_pick1 = JSON.parse(await evalx(`JSON.stringify((function(){ var p=document.getElementById('stagePick'); var bs=p.querySelectorAll('.sp-btn'); var on=[]; for(var i=0;i<bs.length;i++) if(bs[i].classList.contains('on')) on.push(bs[i].getAttribute('data-stage')); var s2=document.querySelector('.sp-btn[data-stage="2"]'), s3=document.querySelector('.sp-btn[data-stage="3"]'); return {on:on, hidden:p.hidden, s2:s2.disabled, s3:s3.disabled}; })())`));
-check('通关后选关解锁：第 1、2 关亮起可点，第 3 关仍锁定', d8_pick1.hidden === false && JSON.stringify(d8_pick1.on) === '["1","2"]' && d8_pick1.s2 === false && d8_pick1.s3 === true, JSON.stringify(d8_pick1));
+const d8_pick1 = JSON.parse(await evalx(`JSON.stringify((function(){ var p=document.getElementById('stagePick'); var bs=p.querySelectorAll('.sp-btn'); var on=[]; for(var i=0;i<bs.length;i++) if(bs[i].classList.contains('on')) on.push(bs[i].getAttribute('data-stage')); var s3=document.querySelector('.sp-btn[data-stage="3"]'), s4=document.querySelector('.sp-btn[data-stage="4"]'), s2=document.querySelector('.sp-btn[data-stage="2"]'); return {on:on, hidden:p.hidden, s2clr:s2.classList.contains('clr'), s3:s3.disabled, s3clr:s3.classList.contains('clr'), s4:s4.disabled, head:p.querySelector('.sp-head')?p.querySelector('.sp-head').textContent:''}; })())`));
+check('到过即可续：第 1、2、3 关亮起（第 3 关到过但未通关、无绿线），第 4 关仍锁定', d8_pick1.hidden === false && JSON.stringify(d8_pick1.on) === '["1","2","3"]' && d8_pick1.s3 === false && d8_pick1.s3clr === false && d8_pick1.s2clr === true && d8_pick1.s4 === true && d8_pick1.head.includes('已到过第 3 关'), JSON.stringify(d8_pick1));
 await shotPage('45-title-select.png');
-await clickSelector('.sp-btn[data-stage="2"]');
-await waitFor('window.__tank.snap().state === "playing" && window.__tank.snap().stage === 2', 9000, '点第 2 关直接从这里开始');
-let d8_st2 = await snap();
-check('点已通关的第 2 关：直接从第 2 关开始（生命重置为 3、渡水重置）', d8_st2.stage === 2 && d8_st2.lives === 3 && d8_st2.waterWalk === false, `stage=${d8_st2.stage} lives=${d8_st2.lives}`);
+await clickSelector('.sp-btn[data-stage="3"]');
+await waitFor('window.__tank.snap().state === "playing" && window.__tank.snap().stage === 3', 9000, '点第 3 关直接从这里续玩');
+let d8_st3 = await snap();
+check('点「到过但未通关」的第 3 关：直接从第 3 关续玩（生命重置为 3，通关记录仍只有 [1,2]）', d8_st3.stage === 3 && d8_st3.lives === 3 && d8_st3.waterWalk === false && JSON.stringify(d8_st3.progress.cleared) === '[1,2]' && d8_st3.progress.reached === 3, JSON.stringify({ stage: d8_st3.stage, lives: d8_st3.lives, cleared: d8_st3.progress.cleared, reached: d8_st3.progress.reached }));
 await evalx('window.__tank.startAt(9)');
 await sleep(200);
-check('未通关的关卡不能直接选（startAt(9) 被挡回第 1 关）', (await snap()).stage === 1, 'stage=' + (await snap()).stage);
+check('尚未到过的关卡不能直接选（startAt(9) 被挡回第 1 关）', (await snap()).stage === 1, 'stage=' + (await snap()).stage);
+
+// 4b) 例如：到过第 10 关（未通关）→ 第 10 关阵亡 → 失败界面直接「从第 10 关续关」→ 重开后仍能选第 10 关
+await evalx('window.__tank.goto(10)');
+await waitFor('window.__tank.snap().state === "playing" && window.__tank.snap().stage === 10', 9000, '进入第 10 关');
+const d8_r10 = await snap();
+const d8_saved10 = JSON.parse(String(await evalx("localStorage.getItem('tank_progress')") || 'null'));
+check('进入第 10 关即记为到过（progress.reached=10 并写入 localStorage）', d8_r10.progress.reached === 10 && !!d8_saved10 && d8_saved10.reached === 10, JSON.stringify({ reached: d8_r10.progress.reached, saved: d8_saved10 && d8_saved10.reached }));
+await evalx('window.__tank.destroyBase()');
+await sleep(280);
+const d8_go = JSON.parse(await evalx(`JSON.stringify((function(){ var s=window.__tank.snap(); var ov=document.getElementById('overlay'); var b=ov?ov.querySelector('[data-act="pick"][data-stage="10"]'):null; var r=ov?ov.querySelector('[data-act="restart"]'):null; return {state:s.state, hasPick:!!b, pickText:b?b.textContent:'', isPrimary:!!(b&&b.classList.contains('primary')), hasRestart:!!r}; })())`));
+check('第 10 关阵亡后失败界面显示「从第 10 关续关」（主按钮）和「从第 1 关重新开始」', d8_go.state === 'gameover' && d8_go.hasPick && d8_go.isPrimary && d8_go.pickText.indexOf('从第 10 关续关') >= 0 && d8_go.hasRestart, JSON.stringify(d8_go));
+await clickSelector('#overlay [data-act="pick"][data-stage="10"]');
+await waitFor('window.__tank.snap().state === "playing" && window.__tank.snap().stage === 10', 9000, '失败后点续关直接回到第 10 关');
+const d8_cont = await snap();
+check('点「从第 10 关续关」：直接重开第 10 关（生命 3、得分 0、已通关记录不变）', d8_cont.stage === 10 && d8_cont.lives === 3 && d8_cont.score === 0 && JSON.stringify(d8_cont.progress.cleared) === '[1,2]' && d8_cont.progress.reached === 10, JSON.stringify({ stage: d8_cont.stage, lives: d8_cont.lives, score: d8_cont.score, cleared: d8_cont.progress.cleared, reached: d8_cont.progress.reached }));
+await send('Page.navigate', { url: URL_APP });
+await waitFor('document.readyState === "complete" && !!window.__tank', 10000);
+await sleep(450);
+await clickSelector('#overlay [data-act="stages"]');
+await sleep(200);
+const d8_pick10 = JSON.parse(await evalx(`JSON.stringify((function(){ var p=document.getElementById('stagePick'); var bs=p.querySelectorAll('.sp-btn'); var on=[]; for(var i=0;i<bs.length;i++) if(bs[i].classList.contains('on')) on.push(bs[i].getAttribute('data-stage')); var s10=document.querySelector('.sp-btn[data-stage="10"]'), s11=document.querySelector('.sp-btn[data-stage="11"]'); return {on:on, s10:s10.disabled, s11:s11.disabled, s10clr:s10.classList.contains('clr'), head:p.querySelector('.sp-head')?p.querySelector('.sp-head').textContent:''}; })())`));
+check('重新打开后选关解锁到第 10 关：1~10 全亮（第 10 关未通关无绿线），第 11 关锁定', JSON.stringify(d8_pick10.on) === JSON.stringify(['1','2','3','4','5','6','7','8','9','10']) && d8_pick10.s10 === false && d8_pick10.s11 === true && d8_pick10.s10clr === false && d8_pick10.head.includes('已到过第 10 关'), JSON.stringify(d8_pick10));
 
 // 5) 渡水道具：只在有水关掉落 / 已有不再掉
 await gotoStage(1);

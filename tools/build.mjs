@@ -33,7 +33,7 @@ fs.writeFileSync(path.join(DIST, 'index.html'), htmlPwa);
 const manifest = {
   name: '坦克大战 · TANK BATTLE',
   short_name: '坦克大战',
-  description: 'FC 经典玩法：30 关（每 5 关一场 Boss 战）、14 种道具（含有水关卡专属「渡水」）、8 种敌方坦克 + 6 位 Boss、Rogue 工具箱升级（火力保底 / 基地加固 / 护甲 / 道具时长 / 永久渡水 / 移速）；本地存档 + 通关关可选关重开；默认经典像素原版画风，可选新插画风一键切换，手机电脑都能玩，装到桌面全屏离线可玩。',
+  description: 'FC 经典玩法：30 关（每 5 关一场 Boss 战）、14 种道具（含有水关卡专属「渡水」）、8 种敌方坦克 + 6 位 Boss、Rogue 工具箱升级（火力保底 / 基地加固 / 护甲 / 道具时长 / 永久渡水 / 移速）；本地存档 + 到过的关卡都能选关续玩；默认经典像素原版画风，可选新插画风一键切换，手机电脑都能玩，装到桌面全屏离线可玩。',
   lang: 'zh-CN',
   dir: 'ltr',
   start_url: './?sharecode=' + SHARECODE,

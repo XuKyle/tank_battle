@@ -40,6 +40,8 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex').slice(0, 12
   check('线上首页默认经典像素原版 + 可选新插画风皮肤（默认 pixel / 皮肤图集 / 图鉴切换 / 失败回退）', txt.includes("let skin = 'pixel'") && txt.includes('assets/skin_atlas.png') && txt.includes('SKIN_FRAMES') && txt.includes('function getTankSpriteIll') && txt.includes('const ILL_SIZE') && txt.includes('ILL_ARMOR') && txt.includes('buildWaterIllFrames') && txt.includes('function applySkin') && txt.includes('data-skin-toggle') && txt.includes('skin_atlas.png') && txt.includes('BASE_HEAD_PIX') && txt.includes('bakeBaseHead') && txt.includes('BASE_HEAD_PAL_DEAD'));
   check('线上首页含 Rogue 升级 / 手雷 Boss 规则 / 时停不变色 / 基地 5 血新版特征',
     txt.includes('ROGUE_UPGRADES') && txt.includes('ROGUE_SAVE_KEY') && txt.includes('tank_rogue') && txt.includes('data-act="upgrades"') && txt.includes('function upgradePanelHTML') && txt.includes('function buyRogueUpgrade') && txt.includes('canWalkWater') && txt.includes('minPlayerPower') && txt.includes('maxPlayerArmor') && txt.includes('function damageBase') && txt.includes('baseMaxHp') && txt.includes('e.isBoss && !e.normalBoss') && txt.includes('Math.ceil(e.maxHp / 2)') && txt.includes('addToolbox') && !txt.includes('return PAL.frozen') && !txt.includes('头顶小血条') && txt.includes('const tDur = DUR'));
+  check('线上首页含「到过即可续关」进度机制（markStageReached / reached 存档 / 续关按钮）',
+    txt.includes('function markStageReached') && txt.includes('reached: maxReached') && txt.includes('let maxReached = 1') && txt.includes('关续关') && txt.includes('已到过第 <b>') && txt.includes('尚未到达') && !txt.includes('尚未通关'));
   check('线上首页无模板占位符残留', !/\{\{[A-Z_]+\}\}/.test(txt));
 }
 

@@ -1353,15 +1353,23 @@
   let moonMax = DUR.moon, sunMax = DUR.sun;            // 本次生效的总时长（持久强化 +2 秒时淡入计算用）
   let waterWalk = false;                               // 渡水：我方坦克可驶过河流；跨关保留，被击毁后消失（newGame 重置）
   let clearedStages = [];                              // 本地存档：已通关的关卡号（升序、去重）
+  let maxReached = 1;                                  // 本地存档：到过的最远关卡（到过即可在「选 关」里从这关续玩）
   try {
     const pr = JSON.parse(localStorage.getItem('tank_progress') || 'null');
-    if (pr && Array.isArray(pr.cleared)) {
-      const seen = {};
-      for (let i = 0; i < pr.cleared.length; i++) {
-        const n = pr.cleared[i] | 0;
-        if (n >= 1 && n <= TOTAL_STAGES && !seen[n]) { seen[n] = 1; clearedStages.push(n); }
+    if (pr) {
+      if (Array.isArray(pr.cleared)) {
+        const seen = {};
+        for (let i = 0; i < pr.cleared.length; i++) {
+          const n = pr.cleared[i] | 0;
+          if (n >= 1 && n <= TOTAL_STAGES && !seen[n]) { seen[n] = 1; clearedStages.push(n); }
+        }
+        clearedStages.sort((a, b) => a - b);
       }
-      clearedStages.sort((a, b) => a - b);
+      const rg = pr.reached | 0;
+      if (rg >= 1 && rg <= TOTAL_STAGES) maxReached = Math.max(maxReached, rg);
+      // 兼容旧存档（只有 cleared）：通关第 N 关后必然已进入第 N+1 关，算「到过」
+      const topClr = clearedStages.length ? clearedStages[clearedStages.length - 1] : 0;
+      if (topClr >= 1) maxReached = Math.max(maxReached, Math.min(TOTAL_STAGES, topClr + 1));
     }
   } catch (e) {}
   /* Rogue 升级存档：localStorage['tank_rogue'] = {v:1, tools:工具箱, up:{fire,home,armor,dur,water,speed}} */
@@ -1508,12 +1516,13 @@
   }
 
   /* ============================================================
-   *  本地通关进度 & 选关 / 水域判定
-   *  · localStorage['tank_progress'] = {"v":1,"cleared":[已通关关卡号...]}
-   *  · 已赢过的关卡（+ 第 1 关）可以在标题页「选 关」里点一下直接从那关开始
+   *  本地进度 & 续关选关 / 水域判定
+   *  · localStorage['tank_progress'] = {"v":1,"cleared":[已通关关卡号...],"reached":最远到过的关卡}
+   *  · 续关规则：只要到过这一关（进入过该关，不论是否通关、是否在这关阵亡），
+   *    就能在标题页「选 关」里点一下直接从这关开始；未到过的关卡保持锁定
    * ============================================================ */
   function saveProgress() {
-    try { localStorage.setItem('tank_progress', JSON.stringify({ v: 1, cleared: clearedStages })); } catch (e) {}
+    try { localStorage.setItem('tank_progress', JSON.stringify({ v: 1, cleared: clearedStages, reached: maxReached })); } catch (e) {}
   }
   function markStageCleared(n) {
     if (n < 1 || n > TOTAL_STAGES || clearedStages.indexOf(n) >= 0) return false;
@@ -1522,7 +1531,13 @@
     saveProgress();
     return true;
   }
-  function isStageUnlocked(n) { return n === 1 || clearedStages.indexOf(n) >= 0; }
+  function markStageReached(n) {
+    if (n < 1 || n > TOTAL_STAGES || n <= maxReached) return false;
+    maxReached = n;
+    saveProgress();
+    return true;
+  }
+  function isStageUnlocked(n) { return n === 1 || n <= maxReached || clearedStages.indexOf(n) >= 0; }
   function stageHasWater(n) {
     const map = MAPS[(Math.max(1, n || stage) - 1) % MAPS.length];
     for (let r = 0; r < map.length; r++) if (map[r] && map[r].indexOf('W') >= 0) return true;
@@ -2657,6 +2672,7 @@
    *  流程控制
    * ============================================================ */
   function startStage() {
+    markStageReached(stage);   // 进入即算「到过」：之后可以在这关直接续玩（不必先通关）
     loadStage(stage);
     tanks = []; bullets = []; explosions = []; powerUp = null;
     muzzleFlashes = []; floaters = [];
@@ -2692,7 +2708,7 @@
     let st = 1;
     if (startAt !== undefined && startAt !== null) {
       const want = startAt | 0;
-      if (want >= 1 && want <= TOTAL_STAGES && isStageUnlocked(want)) st = want;   // 只能从已通关（或第 1 关）开始
+      if (want >= 1 && want <= TOTAL_STAGES && isStageUnlocked(want)) st = want;   // 只能从已到过（或第 1 关）开始
     }
     titleUpgradeOpen = false;
     // 新开一局要清掉上一局残留的太阳/月亮状态，避免太阳的恢复火力覆盖「火力保底」的初始等级
@@ -2711,7 +2727,7 @@
   }
 
   function stageClear() {
-    markStageCleared(stage);         // 本地存档：通关即解锁该关卡（可从这里直接开始）
+    markStageCleared(stage);         // 记录通关（绿色下划线）；续关解锁由进入关卡时的 markStageReached 负责
     state = 'clear';
     clearTimer = 125;
     sfx.clear();
@@ -2799,10 +2815,9 @@
     ov.classList.toggle('pass', kind === 'intro' || kind === 'clear');
     document.body.classList.add('ov-open');
     if (kind === 'title') {
-      const maxClr = clearedStages.length ? clearedStages[clearedStages.length - 1] : 0;
-      const progTxt = clearedStages.length
-        ? '本地进度：已通关 <b>' + clearedStages.length + '</b> 关 · 最高第 ' + maxClr + ' 关<br>点「选 关」可重玩赢过的关卡'
-        : '本地进度：还没有通关记录<br>赢下第 1 关后可在「选 关」里直接重开';
+      const progTxt = (clearedStages.length || maxReached > 1)
+        ? '本地进度：已通关 <b>' + clearedStages.length + '</b> 关 · 最远到过第 ' + maxReached + ' 关<br>点「选 关」可从到过的任意关卡续玩'
+        : '本地进度：还没有通关记录<br>到过的关卡都会亮起，可在「选 关」里直接从那里续玩';
       ov.innerHTML =
         '<div class="ov-card">' +
           '<div class="ov-kicker">FC 经典玩法 · 手机 / 电脑通用</div>' +
@@ -2821,7 +2836,7 @@
             '<li><b>' + POWERUP_DEFS.length + ' 种道具</b>　护盾 · 弹链 · 穿甲弹 · 渡水 · 月亮 · 太阳…</li>' +
             '<li><b>8 种敌军 + 6 个 Boss</b>　每 5 关一场 Boss 战，守住基地！</li>' +
             '<li><b>Rogue 升级</b>　击败任意 Boss 自动 +1 工具箱，在「升级界面」买永久强化</li>' +
-            '<li><b>本地存档</b>　通关自动保存；赢过的关卡在「选 关」里可直接从这里开始</li>' +
+            '<li><b>本地存档 · 续关</b>　自动保存；只要到过的关卡，都能在「选 关」里直接续玩</li>' +
             '<li>右上角 <b>?</b> 或按 <b>H</b> 可随时查看完整图鉴</li>' +
           '</ul>' +
         '</div>';
@@ -2845,7 +2860,10 @@
         '<div class="ov-card">' +
           '<h2 class="danger">GAME OVER</h2>' +
           '<div class="ov-score">本局得分 <b>' + score + '</b><br>最高分 ' + hiScore + '</div>' +
-          '<button class="btn primary" data-act="restart">再 来 一 局</button>' +
+          (Math.max(1, Math.min(TOTAL_STAGES, maxReached)) > 1
+            ? '<button class="btn primary" data-act="pick" data-stage="' + Math.max(1, Math.min(TOTAL_STAGES, maxReached)) + '">从第 ' + Math.max(1, Math.min(TOTAL_STAGES, maxReached)) + ' 关续关</button>' +
+              '<button class="btn" data-act="restart">从第 1 关重新开始</button>'
+            : '<button class="btn primary" data-act="restart">再 来 一 局</button>') +
           '<button class="btn" data-act="title">返回标题（选关）</button>' +
         '</div>';
     } else if (kind === 'victory') {
@@ -2859,15 +2877,15 @@
     }
   }
 
-  // 标题页选关网格：已通关的关卡 + 第 1 关亮起可点（点一下直接从这关开始）；其余锁定
+  // 标题页选关网格：到过的关卡（第 1 关 ~ maxReached）全部亮起可点，点一下直接从这关续玩；未到过的锁定
   function stagePickHTML() {
-    let h = '<div class="sp-head">已通关 <b>' + clearedStages.length + '</b> / ' + TOTAL_STAGES + ' 关 · 亮起的关卡点一下即可从这里开始</div><div class="sp-grid">';
+    let h = '<div class="sp-head">已到过第 <b>' + maxReached + '</b> 关（已通关 <b>' + clearedStages.length + '</b> / ' + TOTAL_STAGES + ' 关）· 亮起的关卡点一下即可从这里续玩</div><div class="sp-grid">';
     for (let n = 1; n <= TOTAL_STAGES; n++) {
       const ok = isStageUnlocked(n), clr = clearedStages.indexOf(n) >= 0;
       h += '<button type="button" class="sp-btn ' + (ok ? 'on' : 'lock') + (clr ? ' clr' : '') + '" data-act="pick" data-stage="' + n + '"' + (ok ? '' : ' disabled') +
-        ' title="' + (clr ? '第 ' + n + ' 关 · 已通关，点击从这里开始' : (ok ? '第 ' + n + ' 关 · 点击开始' : '第 ' + n + ' 关 · 尚未通关')) + '">' + n + '</button>';
+        ' title="' + (clr ? '第 ' + n + ' 关 · 已通关，点击从这里续玩' : (ok ? '第 ' + n + ' 关 · 已到过，点击从这里续玩' : '第 ' + n + ' 关 · 尚未到达')) + '">' + n + '</button>';
     }
-    h += '</div><div class="sp-note">' + (clearedStages.length ? '绿色下划线的关卡都已通关；锁定关卡需要按顺序打到才能解锁' : '还没有通关记录：先赢下第 1 关，之后它会亮起就能直接选') + '</div>';
+    h += '</div><div class="sp-note">' + (maxReached > 1 || clearedStages.length ? '亮起的关卡都已到过，可直接从那里续玩；绿色下划线的关卡已通关；未到过的关卡需要先打到才能解锁' : '还没有进度：开始后到过的关卡都会亮起，比如打到第 10 关后，就能直接从第 10 关续玩') + '</div>';
     return h;
   }
 
@@ -2913,7 +2931,7 @@
           '<li><b>安装到桌面</b>：手机浏览器菜单选「安装应用 / 添加到主屏幕」，或点标题页顶部的安装提示；装好后全屏无地址栏、断网也能玩</li>' +
           '<li><b>地形</b>：砖墙可打碎；钢墙需满级火力（★★★）或爆破 / 精英的破钢弹才能击穿；河流不可通行（拾取「渡水」后我方坦克可驶过）；子弹可以飞过水面；草丛会<b>半遮挡</b>坦克——钻进去后车体仍能看到轮廓（只是罩上一层暗绿），不会完全隐身</li>' +
           '<li><b>渡水</b>：只在有水的关卡（第 5 / 7 / 13 / 16 / 21 / 23 / 29 关）由闪光坦克或 Boss 掉落。拾取后我方坦克外围出现<b>青色方框</b>，可以直接开过河流、在水面上开火；<b>没有时限</b>，过关也会保留，只有被击毁（掉命）才会消失——再拾取一次即可恢复</li>' +
-          '<li><b>本地存档 / 选关</b>：通关进度保存在本机浏览器（localStorage），标题页会显示已通关数量；点「选 关」后，亮起的关卡都是已经赢过的，可以直接从那关开始。换浏览器或清缓存会清空记录</li>' +
+          '<li><b>本地存档 / 续关</b>：进度自动保存在本机浏览器（localStorage）。续关规则是<b>到过就能选</b>——只要进入过某一关（不管有没有通关、哪怕在这关阵亡），点「选 关」就能从这关重新开始；例如打到第 10 关失败后，下次可直接从第 10 关续玩。亮起但没有下划线的表示到过未通关，绿色下划线的表示已通关；未到过的关卡保持锁定。换浏览器或清缓存会清空记录</li>' +
           '<li><b>关卡</b>：共 ' + TOTAL_STAGES + ' 关（16 张地图循环使用），每 5 关一场 Boss 战；已击败过的 Boss 之后会在非 Boss 关以普通坦克身份低概率出现</li>' +
           '<li><b>Boss 机制</b>：Boss 拥有专属配色、加宽肩甲、三叉金冠与脚下旋转的红金警示光环（一眼可辨；隐身时除外）；正式关卡 Boss 登场时会拉响警报、弹出横幅并在画布上方显示血条；随机当小兵出现的 Boss 形态不弹横幅、不显示任何血条。反弹护罩会把你的子弹弹回（等护罩消失再打）；隐身时只能靠炮口火光判断位置；激光蓄力时有整行 / 整列预警，及时走位躲开；紫色追踪弹会自动绕墙、可被你的子弹抵消。Boss 不受月亮「降级为普通坦克」效果影响，也不会被太阳一击必杀（太阳期间仍需正常打掉它的装甲）</li>' +
           '<li><b>手雷与 Boss</b>：正式关卡 Boss 完全不受手雷影响（不扣血）；随机小兵形态 Boss 吃一个手雷会被炸掉<b>最大血量的一半</b>（可能直接炸死）。任意形态 Boss 被击毁都自动奖励 <b>1 个工具箱</b>（不用拾取）</li>' +
@@ -4951,7 +4969,7 @@
         waterPermanent: (rogue.up.water | 0) >= 1,
         rogue: { tools: rogue.tools, up: { fire: rogue.up.fire | 0, home: rogue.up.home | 0, armor: rogue.up.armor | 0, dur: rogue.up.dur | 0, water: rogue.up.water | 0, speed: rogue.up.speed | 0 } },
         upgradePanelOpen: titleUpgradeOpen,
-        progress: { cleared: clearedStages.slice(), highest: clearedStages.length ? clearedStages[clearedStages.length - 1] : 0, stageHasWater: stageHasWater(stage) },
+        progress: { cleared: clearedStages.slice(), reached: maxReached, highest: clearedStages.length ? clearedStages[clearedStages.length - 1] : 0, stageHasWater: stageHasWater(stage) },
         bullets: bullets.length, tanks: tanks.length,
         power: playerPower, baseAlive: base.alive, baseHp: base.hp, baseMaxHp: base.maxHp, freeze: freezeTimer, wall: baseWallTimer,
         buffs: { rapid: rapidTimer, pierce: pierceTimer, slow: slowTimer, shield: shieldCount, moon: moonTimer, sun: sunTimer, water: canWalkWater() ? 1 : 0, armor: player ? (player.armor | 0) : 0 },
@@ -4977,16 +4995,27 @@
     },
     newGame: function (n) { newGame(n); },
     goto: function (n) { stage = n; startStage(); },
-    getProgress: function () { return { cleared: clearedStages.slice(), saved: (function () { try { return localStorage.getItem('tank_progress'); } catch (e) { return null; } })() }; },
-    setProgress: function (arr) {
+    getProgress: function () { return { cleared: clearedStages.slice(), reached: maxReached, highest: clearedStages.length ? clearedStages[clearedStages.length - 1] : 0, saved: (function () { try { return localStorage.getItem('tank_progress'); } catch (e) { return null; } })() }; },
+    setProgress: function (arr, reached) {
       clearedStages = [];
       if (Array.isArray(arr)) for (let i = 0; i < arr.length; i++) { const n = arr[i] | 0; if (n >= 1 && n <= TOTAL_STAGES && clearedStages.indexOf(n) < 0) clearedStages.push(n); }
       clearedStages.sort(function (a, b) { return a - b; });
+      const topClr = clearedStages.length ? clearedStages[clearedStages.length - 1] : 0;
+      let rg = reached | 0;
+      if (!(rg >= 1)) rg = topClr ? topClr + 1 : 1;   // 不传 reached：按通关推（通关 N 说明已进入过 N+1）
+      maxReached = Math.max(1, Math.min(TOTAL_STAGES, rg));
       saveProgress();
       if (state === 'title') showOverlay('title');
-      return clearedStages.slice();
+      return { cleared: clearedStages.slice(), reached: maxReached };
     },
-    clearProgress: function () { clearedStages = []; try { localStorage.removeItem('tank_progress'); } catch (e) {} if (state === 'title') showOverlay('title'); return true; },
+    setReached: function (n) {
+      n = n | 0;
+      if (n >= 1 && n <= TOTAL_STAGES) maxReached = n;
+      saveProgress();
+      if (state === 'title') showOverlay('title');
+      return maxReached;
+    },
+    clearProgress: function () { clearedStages = []; maxReached = 1; try { localStorage.removeItem('tank_progress'); } catch (e) {} if (state === 'title') showOverlay('title'); return true; },
     startAt: function (n) { newGame(n); return { stage: stage, state: state }; },
     rollPower: function (n) { const out = []; const k = Math.max(0, n | 0) || 1; for (let i = 0; i < k; i++) out.push(pickPowerType(false)); return out; },
     hasWater: function (n) { return stageHasWater(n || stage); },
